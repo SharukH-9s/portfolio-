@@ -1,8 +1,10 @@
 [
   { "group": "Languages", "items": ["Rust", "Python", "TypeScript", "JavaScript", "C#"] },
-  { "group": "Frameworks", "items": ["Axum", "FastAPI", "React", "SQLx", "Tokio"] },
-  { "group": "Databases", "items": ["PostgreSQL", "Redis", "RabbitMQ"] },
-  { "group": "DevOps", "items": ["Docker", "GitHub Actions", "Caddy", "Nginx", "CI/CD"] },
+  { "group": "Backend", "items": ["Axum", "FastAPI", "SQLx", "Tokio"] },
+  { "group": "Frontend", "items": ["React"] },
+  { "group": "Databases & Caching", "items": ["PostgreSQL", "Redis"] },
+  { "group": "Messaging", "items": ["RabbitMQ"] },
+  { "group": "DevOps & Infrastructure", "items": ["Docker", "GitHub Actions", "Caddy", "Nginx", "CI/CD"] },
   { "group": "Observability", "items": ["OpenTelemetry", "Prometheus", "k6"] },
   { "group": "AI & Platforms", "items": ["Gemini API", "Chrome MV3", "Unity"] },
   { "group": "Additional", "items": ["Mobile Photography"] }

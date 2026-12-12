@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+
+Sitemap: https://portfolio-psi-one-4i8rqhb5ty.vercel.app/sitemap.xml

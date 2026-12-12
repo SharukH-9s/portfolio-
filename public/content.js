@@ -68,6 +68,18 @@
     );
   }
 
+  function safeImageUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    const trimmed = value.trim();
+    if (/^data:image\/(?:webp|png|jpeg|avif);base64,[a-z0-9+/]+=*$/i.test(trimmed)) return trimmed;
+    try {
+      const url = new URL(trimmed, window.location.href);
+      return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+    } catch {
+      return '';
+    }
+  }
+
   function formatPercent(value) {
     return String(Math.round(value * 10) / 10);
   }
@@ -114,7 +126,8 @@
 
   // Card for a blog post or project note. `item` has title/date/summary/tags.
   function renderPostCard(item, href, headingLevel = 2) {
-    const card = el('article', { class: 'card post-card' });
+    const card = el('article', { class: `card post-card${item.featured === true ? ' post-card--featured' : ''}` });
+    if (item.featured === true) card.append(el('span', { class: 'badge', text: 'Featured note' }));
 
     const title = el('h' + headingLevel, { class: 'card-title' });
     title.append(el('a', { href, text: item.title }));
@@ -128,6 +141,8 @@
     if (item.summary) {
       card.append(el('p', { class: 'card-summary', text: item.summary }));
     }
+    const wordCount = typeof item.content === 'string' ? item.content.trim().split(/\s+/).filter(Boolean).length : 0;
+    if (wordCount) card.append(el('p', { class: 'meta reading-time', text: `${Math.max(1, Math.ceil(wordCount / 220))} min read` }));
 
     const tags = Array.isArray(item.tags) ? item.tags : [];
     if (tags.length) {
@@ -155,7 +170,7 @@
     container.replaceChildren(grid, el('p', { class: 'visually-hidden', text: label }));
   }
 
-  function setPageMeta(title, description) {
+  function setPageMeta(title, description, image) {
     const fullTitle = title ? `${title} — ${SITE_NAME}` : SITE_NAME;
     document.title = fullTitle;
 
@@ -173,6 +188,13 @@
       setMeta('meta[property="og:description"]', null, description);
     }
     setMeta('meta[property="og:title"]', null, fullTitle);
+    if (image) setMeta('meta[property="og:image"]', () => el('meta', { property: 'og:image' }), image);
+    let canonical = document.head.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = el('link', { rel: 'canonical' });
+      document.head.append(canonical);
+    }
+    canonical.href = `${window.location.origin}${window.location.pathname}${window.location.search}`;
   }
 
   /* ---------- Data access ---------- */
@@ -308,6 +330,7 @@
   window.Content = {
     el,
     safeUrl,
+    safeImageUrl,
     externalLink,
     formatDate,
     renderLanguages,

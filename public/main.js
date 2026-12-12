@@ -1,12 +1,23 @@
 (() => {
   'use strict';
 
-  const { el, safeUrl, externalLink, renderLanguages, getProjects, getSkills } = window.Content;
+  const { el, safeUrl, safeImageUrl, externalLink, getProjects, getSkills } = window.Content;
 
   /* ---------- Project card ---------- */
 
   function renderProjectCard(project) {
     const card = el('article', { class: project.featured === true ? 'card card--featured' : 'card' });
+    const screenshot = Array.isArray(project.screenshots) ? project.screenshots[0] : null;
+    const screenshotUrl = screenshot ? safeImageUrl(screenshot.src) : '';
+    if (screenshotUrl) {
+      card.append(el('img', {
+        class: 'project-card-image',
+        src: screenshotUrl,
+        alt: screenshot.alt || `${project.title} project screenshot`,
+        loading: 'lazy',
+        decoding: 'async',
+      }));
+    }
 
     if (project.featured === true) {
       card.append(el('span', { class: 'badge', text: 'Featured' }));
@@ -22,8 +33,6 @@
       card.append(el('p', { class: 'card-summary', text: project.summary }));
     }
 
-    const languages = renderLanguages(project.languages);
-    if (languages) card.append(languages);
 
     const tags = Array.isArray(project.tags) ? project.tags : [];
     if (tags.length) {
@@ -83,6 +92,24 @@
     );
   }
 
+  function updateHeroVisual(projects) {
+    const visual = document.querySelector('.hero-visual');
+    const featured = projects.find((project) => project.featured === true) || projects[0];
+    const screenshot = featured && Array.isArray(featured.screenshots) ? featured.screenshots[0] : null;
+    const src = screenshot ? safeImageUrl(screenshot.src) : '';
+    if (!visual || !src) return;
+    const image = el('img', {
+      class: 'hero-project-image',
+      src,
+      alt: screenshot.alt || `${featured.title} project screenshot`,
+      width: '1200',
+      height: '800',
+      fetchpriority: 'high',
+    });
+    visual.replaceChildren(image, el('p', { class: 'hero-project-caption', text: `${featured.title} · project preview` }));
+    visual.removeAttribute('aria-hidden');
+  }
+
   function updateProjectCount(count) {
     const chip = document.getElementById('stat-projects');
     if (!chip) return;
@@ -95,6 +122,7 @@
     try {
       const projects = await getProjects();
       updateProjectCount(projects.length);
+      updateHeroVisual(projects);
 
       if (!projects.length) {
         showEmpty();

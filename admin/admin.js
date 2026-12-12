@@ -8,6 +8,7 @@
 
   const { el, renderMarkdownInto } = window.Content;
 
+  const SITE_URL = 'https://portfolio-psi-one-4i8rqhb5ty.vercel.app';
   const LIVE_URLS = {
     projects: '../public/data/projects.json',
     blog: '../public/data/blog.json',
@@ -17,12 +18,15 @@
   const TOKEN_KEY = 'portfolio-admin-gh-token'; // sessionStorage only, never exported
   const SLUG_RE = /^[a-z0-9-]+$/;
   const MAX_HIGHLIGHTS = 5;
+  const MAX_SCREENSHOTS = 5;
+  const MAX_SCREENSHOT_BYTES = 160_000;
+  const MAX_TOTAL_SCREENSHOT_CHARS = 2_600_000;
 
   const PROJECT_KEYS = [
     'id', 'title', 'github_url', 'demo_url', 'summary', 'description', 'highlights', 'tags',
-    'languages', 'readme_excerpt', 'featured', 'order', 'updated', 'notes',
+    'screenshots', 'architecture_diagram', 'architecture_caption', 'languages', 'readme_excerpt', 'featured', 'order', 'updated', 'notes',
   ];
-  const ENTRY_KEYS = ['id', 'title', 'date', 'summary', 'content', 'tags'];
+  const ENTRY_KEYS = ['id', 'title', 'date', 'updated', 'summary', 'content', 'tags', 'featured', 'measurement_context'];
 
   /* ---------- Utilities ---------- */
 
@@ -94,9 +98,12 @@
       id: str(e.id),
       title: str(e.title),
       date: str(e.date),
+      updated: str(e.updated),
       summary: str(e.summary),
       content: str(e.content),
       tags: strList(e.tags),
+      featured: e.featured === true,
+      measurement_context: str(e.measurement_context),
     };
   }
 
@@ -112,6 +119,14 @@
       description: str(p.description),
       highlights: strList(p.highlights),
       tags: strList(p.tags),
+      architecture_diagram: str(p.architecture_diagram),
+      architecture_caption: str(p.architecture_caption),
+      screenshots: (Array.isArray(p.screenshots) ? p.screenshots : []).filter((image) => image && typeof image === 'object').map((image) => ({
+        src: str(image.src),
+        data: str(image.data),
+        alt: str(image.alt),
+        caption: str(image.caption),
+      })),
       languages: p.languages && typeof p.languages === 'object' && !Array.isArray(p.languages) ? p.languages : {},
       readme_excerpt: str(p.readme_excerpt),
       featured: p.featured === true,
@@ -137,10 +152,12 @@
   }
 
   function serializeProjects(list) {
-    return [...list].sort(byOrder).map((p) => ({
-      ...ordered(p, PROJECT_KEYS),
-      notes: serializeEntries(p.notes || []),
-    }));
+    return [...list].sort(byOrder).map((p) => {
+      const output = ordered(p, PROJECT_KEYS);
+      output.screenshots = (p.screenshots || []).map(({ src, alt, caption }) => ({ src, alt, caption }));
+      output.notes = serializeEntries(p.notes || []);
+      return output;
+    });
   }
 
   // Pretty JSON, 2-space indent, short primitive arrays and `languages` kept inline
@@ -207,6 +224,7 @@
     else if (!SLUG_RE.test(entry.id)) problems.push(`${label}: id must match [a-z0-9-]+.`);
     if (!entry.title.trim()) problems.push(`${label}: title is required.`);
     if (!isIsoDate(entry.date)) problems.push(`${label}: date must be a valid YYYY-MM-DD.`);
+    if (entry.updated && !isIsoDate(entry.updated)) problems.push(`${label}: updated date must be a valid YYYY-MM-DD.`);
     if (!entry.content.trim()) problems.push(`${label}: content is empty.`);
     return problems;
   }
@@ -216,6 +234,19 @@
     const dups = new Set();
     ids.forEach((id) => (seen.has(id) ? dups.add(id) : seen.add(id)));
     return [...dups];
+  }
+
+  function parseArchitectureDiagram(source) {
+    const flows = [];
+    const invalidLines = [];
+    String(source || '').split(/\r?\n/).forEach((line, index) => {
+      const text = line.trim();
+      if (!text) return;
+      const nodes = text.split(/\s*->\s*/).map((node) => node.trim());
+      if (nodes.length < 2 || nodes.some((node) => !node)) invalidLines.push(index + 1);
+      else flows.push(nodes);
+    });
+    return { flows, invalidLines };
   }
 
   function validateProject(p) {
@@ -229,6 +260,14 @@
     }
     if (p.demo_url && !isHttpUrl(p.demo_url)) problems.push(`${label}: demo URL must start with http:// or https://.`);
     if (p.highlights.length > MAX_HIGHLIGHTS) problems.push(`${label}: at most ${MAX_HIGHLIGHTS} highlights (has ${p.highlights.length}).`);
+    const diagram = parseArchitectureDiagram(p.architecture_diagram);
+    if (diagram.invalidLines.length) problems.push(`${label}: architecture diagram line(s) ${diagram.invalidLines.join(', ')} must contain at least two components separated by ->.`);
+    if (p.screenshots.length > MAX_SCREENSHOTS) problems.push(`${label}: at most ${MAX_SCREENSHOTS} screenshots (has ${p.screenshots.length}).`);
+    p.screenshots.forEach((image, index) => {
+      const validSource = isHttpUrl(image.src) || /^(?!\/|\\|.*\.\.)assets\/[a-z0-9_./-]+\.(webp|png|jpe?g|avif)$/i.test(image.src);
+      if (!validSource) problems.push(`${label}: screenshot ${index + 1} needs a valid image file or HTTP(S) URL.`);
+      if (!image.alt.trim()) problems.push(`${label}: screenshot ${index + 1} needs descriptive alt text.`);
+    });
     if (Object.values(p.languages).some((v) => !Number.isFinite(v) || v < 0)) {
       problems.push(`${label}: languages must map names to percentages.`);
     }
@@ -388,10 +427,11 @@
 
   const differs = (kind) => draftText(kind) !== liveText[kind];
 
-  const hasUnexported = (kind) => differs(kind) && draftText(kind) !== exportedText[kind];
+  const hasPendingProjectAssets = () => draft.projects.some((project) => (project.screenshots || []).some((image) => image.data));
+  const hasUnexported = (kind) => (differs(kind) && draftText(kind) !== exportedText[kind]) || (kind === 'projects' && hasPendingProjectAssets());
 
   function updateIndicator() {
-    const changed = KINDS.filter(differs).map((kind) => `${kind}.json`);
+    const changed = KINDS.filter((kind) => differs(kind) || (kind === 'projects' && hasPendingProjectAssets())).map((kind) => `${kind}.json`);
     indicator.classList.toggle('differs', changed.length > 0);
     indicator.textContent = changed.length
       ? `Draft differs from live: ${changed.join(', ')}`
@@ -617,6 +657,29 @@
 
   /* ---------- Project editor ---------- */
 
+  async function optimizeImage(file) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      while (scale >= 0.35) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.82, 0.7, 0.58]) {
+          const dataUrl = canvas.toDataURL('image/webp', quality);
+          const encodedLength = dataUrl.length - dataUrl.indexOf(',') - 1;
+          if (encodedLength * 0.75 <= MAX_SCREENSHOT_BYTES) return dataUrl;
+        }
+        scale *= 0.8;
+      }
+      throw new Error(`${file.name} could not be compressed below ${Math.round(MAX_SCREENSHOT_BYTES / 1000)} KB. Try a smaller image.`);
+    } finally {
+      bitmap.close();
+    }
+  }
+
   function renderProjectEditor() {
     const existing = route.id ? findProject(route.id) : null;
     if (route.id && !existing) return emptyState('Project not found.');
@@ -646,10 +709,120 @@
       description: el('textarea', { rows: '6', text: base.description }),
       highlights: el('textarea', { rows: '5', text: base.highlights.join('\n') }),
       tags: input({ value: base.tags.join(', ') }),
+      architectureDiagram: el('textarea', { rows: '6', text: base.architecture_diagram }),
+      architectureCaption: input({ value: base.architecture_caption, placeholder: 'Optional context or status note' }),
       order: input({ type: 'number', value: String(base.order), step: '1' }),
       featured: el('input', { type: 'checkbox', ...(base.featured ? { checked: '' } : {}) }),
       excerpt: el('textarea', { rows: '3', text: base.readme_excerpt }),
     };
+    const architecturePreview = el('div', { class: 'admin-architecture-preview', 'aria-live': 'polite' });
+    function drawArchitecturePreview() {
+      const parsed = parseArchitectureDiagram(f.architectureDiagram.value);
+      architecturePreview.replaceChildren();
+      if (!f.architectureDiagram.value.trim()) {
+        architecturePreview.append(el('p', { class: 'hint', text: 'No diagram yet. Add one or more routes below; separate components with ->.' }));
+      }
+      parsed.flows.forEach((nodes, index) => {
+        const route = el('div', { class: 'architecture-route', role: 'group', 'aria-label': `Architecture flow ${index + 1}` });
+        nodes.forEach((name, nodeIndex) => {
+          if (nodeIndex) route.append(el('span', { class: 'architecture-arrow', 'aria-hidden': 'true', text: '→' }));
+          route.append(el('div', { class: 'architecture-node' }, el('strong', { text: name })));
+        });
+        architecturePreview.append(route);
+      });
+      if (parsed.invalidLines.length) architecturePreview.append(el('p', { class: 'hint architecture-invalid', text: `Line(s) ${parsed.invalidLines.join(', ')} need at least two component names separated by ->.` }));
+    }
+    f.architectureDiagram.addEventListener('input', drawArchitecturePreview);
+    drawArchitecturePreview();
+
+    let screenshots = clone(base.screenshots || []);
+    const screenshotList = el('div', { class: 'admin-screenshot-list', 'aria-live': 'polite' });
+    const screenshotUpload = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/avif', multiple: '' });
+
+    function drawScreenshots() {
+      screenshotList.replaceChildren();
+      if (!screenshots.length) {
+        screenshotList.append(el('p', { class: 'hint', text: 'No screenshots added yet. Upload product screens or an accurate architecture diagram.' }));
+        return;
+      }
+      screenshots.forEach((image, index) => {
+        const alt = input({ value: image.alt, placeholder: 'Describe what is shown' });
+        const caption = input({ value: image.caption, placeholder: 'Optional caption' });
+        const remove = button('Remove', () => {
+          screenshots = screenshots.filter((_, current) => current !== index);
+          drawScreenshots();
+          formDirty = true;
+        }, 'danger-outline', { 'aria-label': `Remove screenshot ${index + 1}` });
+        alt.addEventListener('input', () => { image.alt = alt.value; formDirty = true; });
+        caption.addEventListener('input', () => { image.caption = caption.value; formDirty = true; });
+        const previewSrc = image.data || (image.src.startsWith('assets/') ? `../public/${image.src}` : image.src);
+        const preview = el('img', { src: previewSrc, alt: image.alt || '', loading: 'lazy' });
+        const download = image.data ? button('Download WebP', async () => {
+          try {
+            const blob = await (await fetch(image.data)).blob();
+            const url = URL.createObjectURL(blob);
+            const anchor = el('a', { href: url, download: image.src.split('/').pop() });
+            document.body.append(anchor);
+            anchor.click();
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showStatus('Downloaded. Place the image in public/assets/projects/ before exporting the project JSON.');
+          } catch (error) {
+            showStatus(`Could not download screenshot: ${error.message}`, true);
+          }
+        }) : null;
+        const confirmPlaced = image.data ? button('Mark asset placed', () => {
+          if (!window.confirm('Confirm this WebP has been placed in public/assets/projects/ at the path shown in projects.json?')) return;
+          image.data = '';
+          formDirty = true;
+          drawScreenshots();
+          showStatus('Screenshot marked as placed in this form. Save the project, then export projects.json.');
+        }) : null;
+        screenshotList.append(el('div', { class: 'admin-screenshot' }, preview,
+          el('div', { class: 'admin-screenshot-fields' },
+            field(`Screenshot ${index + 1} alt text`, alt),
+            field('Caption (optional)', caption),
+            download,
+            confirmPlaced,
+            remove
+          )
+        ));
+      });
+    }
+
+    screenshotUpload.addEventListener('change', async () => {
+      const files = [...(screenshotUpload.files || [])];
+      screenshotUpload.value = '';
+      if (!files.length) return;
+      if (screenshots.length + files.length > MAX_SCREENSHOTS) {
+        showProblems([`A project can have at most ${MAX_SCREENSHOTS} screenshots.`]);
+        return;
+      }
+      screenshotUpload.disabled = true;
+      showStatus('Optimizing screenshots…');
+      try {
+        for (const file of files) {
+          if (!file.type.startsWith('image/')) throw new Error(`${file.name} is not an image.`);
+          const data = await optimizeImage(file);
+          const usedChars = draft.projects.reduce((total, project) => project.id === base.id ? total : total + (project.screenshots || []).reduce((sum, image) => sum + (image.data || '').length, 0), 0)
+            + screenshots.reduce((total, image) => total + (image.data || '').length, 0);
+          if (usedChars + data.length > MAX_TOTAL_SCREENSHOT_CHARS) {
+            throw new Error('The portfolio screenshot draft is near the browser storage limit. Remove an image or export your draft before adding more.');
+          }
+          const filename = `${slugify(base.id || 'project')}-${Date.now()}-${screenshots.length + 1}.webp`;
+          screenshots.push({ src: `assets/projects/${filename}`, data, alt: file.name.replace(/\\.[^.]+$/, '').replace(/[-_]+/g, ' '), caption: '' });
+        }
+        drawScreenshots();
+        formDirty = true;
+        showStatus('Screenshots added to the project draft. Add descriptive alt text before saving.');
+      } catch (error) {
+        showProblems([error.message]);
+      } finally {
+        screenshotUpload.disabled = false;
+      }
+    });
+    drawScreenshots();
+
     const languagesText = el('p', { class: 'hint' });
     const showLanguages = () => {
       const entries = Object.entries(meta.languages);
@@ -696,6 +869,17 @@
         field('Description (full, markdown allowed)', f.description, '', 'wide'),
         field(`Highlights (one per line, max ${MAX_HIGHLIGHTS}; card shows the first 3)`, f.highlights, '', 'wide'),
         field('Tech stack tags (comma-separated)', f.tags, '', 'wide'),
+        el('section', { class: 'wide architecture-editor' },
+          el('h3', { text: 'Architecture diagram' }),
+          field('Diagram routes', f.architectureDiagram, 'One route per line; separate components with ->. Example: Browser -> API -> PostgreSQL', 'wide'),
+          field('Diagram caption (optional)', f.architectureCaption, 'Clarify scope, environment, or whether this is implemented/planned.', 'wide'),
+          architecturePreview
+        ),
+        el('section', { class: 'wide screenshot-editor' },
+          el('h3', { text: 'Project screenshots' }),
+          field('Add screenshots', screenshotUpload, `Up to ${MAX_SCREENSHOTS} images. Uploads are resized to WebP (max ${Math.round(MAX_SCREENSHOT_BYTES / 1000)} KB each) and saved separately under public/assets/projects/.`, 'wide'),
+          screenshotList
+        ),
         field('Display order', f.order),
         field('Featured', f.featured, '', 'inline'),
         field('README excerpt', f.excerpt, 'Refreshed from GitHub; editable.', 'wide')
@@ -721,6 +905,9 @@
         description: f.description.value.trim(),
         highlights: splitLines(f.highlights.value),
         tags: splitTags(f.tags.value),
+        screenshots,
+        architecture_diagram: f.architectureDiagram.value.trim(),
+        architecture_caption: f.architectureCaption.value.trim(),
         languages: meta.languages,
         readme_excerpt: f.excerpt.value.trim(),
         featured: f.featured.checked,
@@ -787,8 +974,11 @@
       title: input({ value: base.title }),
       id: input({ value: base.id, ...(isNew ? {} : { disabled: '' }), spellcheck: 'false' }),
       date: el('input', { type: 'date', value: base.date }),
+      updated: el('input', { type: 'date', value: base.updated || '' }),
       summary: input({ value: base.summary }),
       tags: input({ value: base.tags.join(', ') }),
+      featured: el('input', { type: 'checkbox', ...(base.featured ? { checked: '' } : {}) }),
+      measurement: el('textarea', { rows: '3', text: base.measurement_context || '' }),
       content: el('textarea', { class: 'mono', spellcheck: 'true', text: base.content }),
     };
     const preview = el('div', { class: 'preview', 'aria-label': 'Preview' });
@@ -817,9 +1007,12 @@
       el('div', { class: 'form-grid' },
         field('Title', f.title),
         field('ID (slug)', f.id, isNew ? 'Auto-generated from the title; permanent once saved.' : 'IDs are permanent and cannot be changed.'),
-        field('Date', f.date),
+        field('Publication date', f.date),
+        field('Updated date (optional)', f.updated),
         field('Tags (comma-separated)', f.tags),
-        field('Summary (one line)', f.summary, '', 'wide')
+        field('Featured note', f.featured, 'Show this item in the featured section.', 'inline'),
+        field('Summary (one line)', f.summary, '', 'wide'),
+        field('Measurement context (optional)', f.measurement, 'Add hardware, runtime/build mode, workload, sample count, and measurement method for performance claims.', 'wide')
       ),
       el('div', { class: 'split' },
         el('div', {}, el('label', { class: 'pane-label', text: 'Markdown' }, f.content)),
@@ -838,9 +1031,12 @@
         id: isNew ? f.id.value.trim() : base.id,
         title: f.title.value.trim(),
         date: f.date.value,
+        updated: f.updated.value,
         summary: f.summary.value.trim(),
         content: f.content.value,
         tags: splitTags(f.tags.value),
+        featured: f.featured.checked,
+        measurement_context: f.measurement.value.trim(),
       };
       const problems = validateEntry(next, 'This entry');
       if (isNew && siblings.some((s) => s.id === next.id)) problems.push(`An entry with id "${next.id}" already exists here.`);
@@ -1032,6 +1228,10 @@
   }
 
   function download(kind) {
+    if (formDirty) {
+      showStatus('Save or cancel the open form before exporting.', true);
+      return;
+    }
     const text = buildExport(kind);
     if (text === null) return;
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -1041,10 +1241,43 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     exportedText[kind] = text;
-    showStatus(`Exported ${kind}.json. Replace public/data/${kind}.json, then commit and push.`);
+    if (kind === 'projects' && hasPendingProjectAssets()) {
+      showStatus('Exported projects.json. Download each new WebP, place it in public/assets/projects/, mark it placed in the editor, then save the project.');
+    } else {
+      showStatus(`Exported ${kind}.json. Replace public/data/${kind}.json, then commit and push.`);
+    }
+  }
+
+  function sitemapXml() {
+    const urls = new Set([`${SITE_URL}/`, `${SITE_URL}/blog.html`]);
+    draft.projects.forEach((project) => {
+      urls.add(`${SITE_URL}/project.html?id=${encodeURIComponent(project.id)}`);
+      (project.notes || []).forEach((note) => urls.add(`${SITE_URL}/post.html?source=project&project=${encodeURIComponent(project.id)}&id=${encodeURIComponent(note.id)}`));
+    });
+    draft.blog.forEach((post) => urls.add(`${SITE_URL}/post.html?source=blog&id=${encodeURIComponent(post.id)}`));
+    const xmlEscape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...urls].map((url) => `  <url><loc>${xmlEscape(url)}</loc></url>`).join('\n')}\n</urlset>\n`;
+  }
+
+  function downloadSitemap() {
+    if (formDirty) {
+      showStatus('Save or cancel the open form before exporting the sitemap.', true);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([sitemapXml()], { type: 'application/xml' }));
+    const link = el('a', { href: url, download: 'sitemap.xml' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus('Exported sitemap.xml. Replace public/sitemap.xml before deploying.');
   }
 
   async function writeToFolder() {
+    if (formDirty) {
+      showStatus('Save or cancel the open form before writing files.', true);
+      return;
+    }
     const texts = {};
     for (const kind of KINDS) {
       texts[kind] = buildExport(kind);
@@ -1052,17 +1285,39 @@
     }
     try {
       const dir = await window.showDirectoryPicker({ mode: 'readwrite' });
+      const assetsDir = await dir.getDirectoryHandle('assets', { create: true });
+      const projectAssetsDir = await assetsDir.getDirectoryHandle('projects', { create: true });
+      for (const project of draft.projects) {
+        for (const image of project.screenshots || []) {
+          if (!image.data || !image.src.startsWith('assets/projects/')) continue;
+          const filename = image.src.slice('assets/projects/'.length);
+          const encoded = image.data.split(',')[1];
+          const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+          const handle = await projectAssetsDir.getFileHandle(filename, { create: true });
+          const writable = await handle.createWritable();
+          await writable.write(bytes);
+          await writable.close();
+        }
+      }
+      const dataDir = await dir.getDirectoryHandle('data', { create: true });
       for (const [name, text] of KINDS.map((kind) => [`${kind}.json`, texts[kind]])) {
-        const handle = await dir.getFileHandle(name, { create: true });
+        const handle = await dataDir.getFileHandle(name, { create: true });
         const writable = await handle.createWritable();
         await writable.write(text);
         await writable.close();
       }
+      const sitemapHandle = await dir.getFileHandle('sitemap.xml', { create: true });
+      const sitemapWritable = await sitemapHandle.createWritable();
+      await sitemapWritable.write(sitemapXml());
+      await sitemapWritable.close();
+      draft.projects.forEach((project) => (project.screenshots || []).forEach((image) => { image.data = ''; }));
+      persistDraft();
       exportedText = { ...texts };
       live = clone(draft);
       liveText = { ...texts };
       updateIndicator();
-      showStatus(`Wrote projects.json, blog.json and skills.json to "${dir.name}". Commit and push to publish.`);
+      showStatus(`Wrote JSON data, screenshots, and sitemap.xml to "${dir.name}". Commit and push to publish.`);
+      if (route.name === 'project-edit') render();
     } catch (error) {
       if (error.name !== 'AbortError') showStatus(`Could not write files: ${error.message}`, true);
     }
@@ -1115,6 +1370,7 @@
     document.getElementById('export-projects').addEventListener('click', () => download('projects'));
     document.getElementById('export-blog').addEventListener('click', () => download('blog'));
     document.getElementById('export-skills').addEventListener('click', () => download('skills'));
+    document.getElementById('export-sitemap').addEventListener('click', downloadSitemap);
     document.getElementById('discard-draft').addEventListener('click', discardDraft);
     if (typeof window.showDirectoryPicker === 'function') {
       const writeButton = document.getElementById('write-folder');

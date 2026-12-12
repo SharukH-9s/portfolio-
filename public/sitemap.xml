@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/blog.html</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/project.html?id=tbd-backend</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/project.html?id=chatdistill</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/project.html?id=adaptiveworld2d</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=blog&amp;id=vps-drill-learnings</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=blog&amp;id=bangladesh-vps-cost-optimization</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=in-process-typst-lettre-worker</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=transactional-outbox-rabbitmq</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=local-vps-drill</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=cloudflare-edge-security-psk</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=multi-level-cache-moka-redis</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=distributed-redis-rate-limiter</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=three-pillar-observability-otel-prometheus</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=centralized-rbac-middleware</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=jwt-blacklist-invalidation</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=postgresql-rls-tradeoff</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=tbd-backend&amp;id=compile-time-sql-verification</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=chatdistill&amp;id=chatdistill-extraction-pipeline</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=chatdistill&amp;id=chatdistill-privacy-data-flow</loc></url>
+  <url><loc>https://portfolio-psi-one-4i8rqhb5ty.vercel.app/post.html?source=project&amp;project=chatdistill&amp;id=chatdistill-profile-export-pipeline</loc></url>
+</urlset>
